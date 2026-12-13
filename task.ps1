@@ -1,4 +1,20 @@
-$location = "denmarkeast" # any region that is available in your Azure subscription
+
+param(
+    [string]$SshPublicKeyPath = "$env:USERPROFILE\.ssh\azure_task2.pub"
+)
+
+# Validate SSH public key
+if (-not (Test-Path -LiteralPath $SshPublicKeyPath)) {
+    throw "SSH public key not found: $SshPublicKeyPath. Specify the path using -SshPublicKeyPath."
+}
+
+$sshKeyPublicKey = (Get-Content -LiteralPath $SshPublicKeyPath -Raw).Trim()
+
+if ([string]::IsNullOrWhiteSpace($sshKeyPublicKey)) {
+    throw "SSH public key file is empty: $SshPublicKeyPath"
+}
+
+$location = "denmarkeast"
 $resourceGroupName = "mate-azure-task-9"
 $networkSecurityGroupName = "defaultnsg"
 $virtualNetworkName = "vnet"
@@ -7,22 +23,44 @@ $vnetAddressPrefix = "10.0.0.0/16"
 $subnetAddressPrefix = "10.0.0.0/24"
 $publicIpAddressName = "linuxboxpip"
 $sshKeyName = "linuxboxsshkey"
-$sshKeyPublicKey = Get-Content "$env:USERPROFILE\.ssh\azure_task2.pub" 
 $vmName = "matebox"
 $vmImage = "Ubuntu2204"
 $vmSize = "Standard_B1s"
 
-Write-Host "Creating a resource group $resourceGroupName ..."
+Write-Host "Creating resource group $resourceGroupName ..."
 New-AzResourceGroup -Name $resourceGroupName -Location $location
 
-Write-Host "Creating a network security group $networkSecurityGroupName ..."
-$nsgRuleSSH = New-AzNetworkSecurityRuleConfig -Name SSH  -Protocol Tcp -Direction Inbound -Priority 1001 -SourceAddressPrefix * -SourcePortRange * -DestinationAddressPrefix * -DestinationPortRange 22 -Access Allow;
-$nsgRuleHTTP = New-AzNetworkSecurityRuleConfig -Name HTTP  -Protocol Tcp -Direction Inbound -Priority 1002 -SourceAddressPrefix * -SourcePortRange * -DestinationAddressPrefix * -DestinationPortRange 8080 -Access Allow;
-New-AzNetworkSecurityGroup -Name $networkSecurityGroupName -ResourceGroupName $resourceGroupName -Location $location -SecurityRules $nsgRuleSSH, $nsgRuleHTTP
+Write-Host "Creating network security group $networkSecurityGroupName ..."
+$nsgRuleSSH = New-AzNetworkSecurityRuleConfig `
+    -Name "SSH" `
+    -Protocol Tcp `
+    -Direction Inbound `
+    -Priority 1001 `
+    -SourceAddressPrefix "*" `
+    -SourcePortRange "*" `
+    -DestinationAddressPrefix "*" `
+    -DestinationPortRange 22 `
+    -Access Allow
 
-# ↓↓↓ Write your code here ↓↓↓
+$nsgRuleHTTP = New-AzNetworkSecurityRuleConfig `
+    -Name "HTTP" `
+    -Protocol Tcp `
+    -Direction Inbound `
+    -Priority 1002 `
+    -SourceAddressPrefix "*" `
+    -SourcePortRange "*" `
+    -DestinationAddressPrefix "*" `
+    -DestinationPortRange 8080 `
+    -Access Allow
+
+New-AzNetworkSecurityGroup `
+    -Name $networkSecurityGroupName `
+    -ResourceGroupName $resourceGroupName `
+    -Location $location `
+    -SecurityRules $nsgRuleSSH, $nsgRuleHTTP
 
 Write-Host "Creating virtual network $virtualNetworkName ..."
+
 $subnet = New-AzVirtualNetworkSubnetConfig `
     -Name $subnetName `
     -AddressPrefix $subnetAddressPrefix
@@ -35,22 +73,27 @@ New-AzVirtualNetwork `
     -Subnet $subnet
 
 Write-Host "Creating public IP $publicIpAddressName ..."
+
+$dnsLabel = "matebox-$((Get-Random -Maximum 999999))"
+
 New-AzPublicIpAddress `
     -Name $publicIpAddressName `
     -ResourceGroupName $resourceGroupName `
     -Location $location `
     -AllocationMethod Static `
     -Sku Standard `
-    -DomainNameLabel "matebox-$((Get-Random -Maximum 999999))"
+    -DomainNameLabel $dnsLabel
 
 Write-Host "Creating SSH key resource $sshKeyName ..."
+
 New-AzSshKey `
     -Name $sshKeyName `
     -ResourceGroupName $resourceGroupName `
     -Location $location `
-    -PublicKey ($sshKeyPublicKey -join "`n")
+    -PublicKey $sshKeyPublicKey
 
 Write-Host "Creating virtual machine $vmName ..."
+
 New-AzVM `
     -Name $vmName `
     -ResourceGroupName $resourceGroupName `
