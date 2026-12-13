@@ -1,8 +1,8 @@
 
 param(
-    [string]$SshPublicKeyPath = "$env:USERPROFILE\.ssh\azure_task2.pub"
+    [string]$SshPublicKeyPath = "$env:USERPROFILE\.ssh\azure_task2.pub",
+    [string]$AdminUsername = "azureuser"
 )
-
 # Validate SSH public key
 if (-not (Test-Path -LiteralPath $SshPublicKeyPath)) {
     throw "SSH public key not found: $SshPublicKeyPath. Specify the path using -SshPublicKeyPath."
@@ -92,6 +92,18 @@ New-AzSshKey `
     -Location $location `
     -PublicKey $sshKeyPublicKey
 
+Write-Host "Creating credentials for $AdminUsername ..."
+
+$temporaryPassword = ConvertTo-SecureString `
+    "$([guid]::NewGuid().ToString())Aa1!" `
+    -AsPlainText `
+    -Force
+
+$credential = [System.Management.Automation.PSCredential]::new(
+    $AdminUsername,
+    $temporaryPassword
+)
+
 Write-Host "Creating virtual machine $vmName ..."
 
 New-AzVM `
@@ -101,10 +113,12 @@ New-AzVM `
     -VirtualNetworkName $virtualNetworkName `
     -SubnetName $subnetName `
     -PublicIpAddressName $publicIpAddressName `
+    -DomainNameLabel $dnsLabel `
     -SecurityGroupName $networkSecurityGroupName `
     -SshKeyName $sshKeyName `
+    -Credential $credential `
     -Image $vmImage `
     -Size $vmSize `
-    -Linux
+    -ErrorAction Stop
 
 Write-Host "Virtual machine deployment completed."
