@@ -122,3 +122,36 @@ New-AzVM `
     -ErrorAction Stop
 
 Write-Host "Virtual machine deployment completed."
+Write-Host "Waiting for public DNS propagation..."
+
+$publicIp = Get-AzPublicIpAddress `
+    -Name $publicIpAddressName `
+    -ResourceGroupName $resourceGroupName
+
+$fqdn = $publicIp.DnsSettings.Fqdn
+
+if ([string]::IsNullOrWhiteSpace($fqdn)) {
+    throw "Public IP FQDN was not configured."
+}
+
+Write-Host "VM public FQDN: $fqdn"
+
+$dnsResolved = $false
+
+for ($attempt = 1; $attempt -le 12; $attempt++) {
+    try {
+        Resolve-DnsName -Name $fqdn -Type A -ErrorAction Stop
+        $dnsResolved = $true
+        break
+    }
+    catch {
+        Write-Host "DNS not propagated yet. Attempt $attempt of 12..."
+        Start-Sleep -Seconds 10
+    }
+}
+
+if (-not $dnsResolved) {
+    throw "Unable to resolve VM public FQDN: $fqdn"
+}
+
+Write-Host "Public DNS resolution successful."
